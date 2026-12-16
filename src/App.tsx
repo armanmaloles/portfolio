@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { navigation, personalInfo, projects, skillGroups } from './data/portfolio'
+import { PortalTransition } from './components/PortalTransition'
 import './App.css'
 
 const PAGE_VISIT_STORAGE_KEY = 'portfolio-page-visits'
@@ -247,7 +248,7 @@ function Hero() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
-            <span className="hero-first-name">Arman</span>{' '}Maloles
+            <span className="hero-first-name">Arman{' '}Maloles </span>
           </motion.h1>
           <motion.p
             className="hero-tagline"
@@ -637,7 +638,7 @@ function App() {
   }
 
   return (
-    <>
+    <PortalTransition>
       <Navbar />
       <main className="min-h-screen">
         <Hero />
@@ -648,7 +649,7 @@ function App() {
         <Contact />
       </main>
       <Footer />
-    </>
+    </PortalTransition>
   )
 }
 
