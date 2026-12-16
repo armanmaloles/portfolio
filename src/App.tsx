@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowDown,
@@ -11,7 +11,6 @@ import {
   Code2,
   Database,
   GitBranch,
-  GraduationCap,
   Mail,
   MapPin,
   Menu,
@@ -26,6 +25,49 @@ import {
 } from 'lucide-react'
 import { navigation, personalInfo, projects, skillGroups } from './data/portfolio'
 import './App.css'
+
+const PAGE_VISIT_STORAGE_KEY = 'portfolio-page-visits'
+const PAGE_VISIT_WINDOW_MS = 3_000
+const PAGE_VISIT_LIMIT = 3
+const PAGE_VISIT_COOLDOWN_MS = 10_000
+
+let initialRateLimitUntil: number | null | undefined
+
+function registerPageVisit() {
+  if (initialRateLimitUntil !== undefined) return initialRateLimitUntil
+
+  const now = Date.now()
+  const [storedBlockUntil = '', storedVisits = ''] = (
+    localStorage.getItem(PAGE_VISIT_STORAGE_KEY) ?? ''
+  ).split('|')
+  const blockUntil = Number(storedBlockUntil)
+
+  if (blockUntil > now) {
+    initialRateLimitUntil = blockUntil
+    return blockUntil
+  }
+
+  const recentVisits = storedVisits
+    .split(',')
+    .map(Number)
+    .filter(
+      (timestamp) =>
+        Number.isFinite(timestamp) &&
+        timestamp > now - PAGE_VISIT_WINDOW_MS &&
+        timestamp <= now,
+    )
+  recentVisits.push(now)
+
+  if (recentVisits.length >= PAGE_VISIT_LIMIT) {
+    initialRateLimitUntil = now + PAGE_VISIT_COOLDOWN_MS
+    localStorage.setItem(PAGE_VISIT_STORAGE_KEY, `${initialRateLimitUntil}|`)
+    return initialRateLimitUntil
+  }
+
+  localStorage.setItem(PAGE_VISIT_STORAGE_KEY, `0|${recentVisits.join(',')}`)
+  initialRateLimitUntil = null
+  return null
+}
 
 const categoryIcons = {
   code: Code2,
@@ -84,6 +126,11 @@ function Navbar() {
   const [active, setActive] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const pendingNavigation = useRef<{
+    id: string
+    direction: 1 | -1
+    lastScrollY: number
+  } | null>(null)
 
   useEffect(() => {
     const updateNavigation = () => {
@@ -94,7 +141,26 @@ function Navbar() {
         const section = document.getElementById(id)
         return section !== null && section.getBoundingClientRect().top <= activationPoint
       })
-      setActive(currentSection?.id ?? '')
+      const isAtPageBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1
+      const pending = pendingNavigation.current
+
+      if (pending) {
+        const scrollDelta = window.scrollY - pending.lastScrollY
+        if (scrollDelta !== 0 && Math.sign(scrollDelta) !== pending.direction) {
+          pendingNavigation.current = null
+        } else {
+          pending.lastScrollY = window.scrollY
+          if (currentSection?.id === pending.id || isAtPageBottom && pending.id === navigation[navigation.length - 1].id) {
+            pendingNavigation.current = null
+          } else {
+            setActive(pending.id)
+            return
+          }
+        }
+      }
+
+      setActive(isAtPageBottom ? navigation[navigation.length - 1].id : currentSection?.id ?? '')
     }
 
     updateNavigation()
@@ -108,6 +174,20 @@ function Navbar() {
   }, [])
 
   const closeMenu = () => setMenuOpen(false)
+  const handleNavigationClick = (id: string) => {
+    const headerHeight = document.querySelector('.site-header')?.getBoundingClientRect().height ?? 0
+    const activationPoint = headerHeight + 32
+    const target = document.getElementById(id)
+    pendingNavigation.current = target
+      ? {
+          id,
+          direction: target.getBoundingClientRect().top > activationPoint ? 1 : -1,
+          lastScrollY: window.scrollY,
+        }
+      : null
+    setActive(id)
+    closeMenu()
+  }
 
   return (
     <header className={`site-header${scrolled ? ' is-scrolled' : ''}`}>
@@ -128,15 +208,12 @@ function Navbar() {
               className={active === id ? 'active' : ''}
               href={`#${id}`}
               key={id}
-              onClick={closeMenu}
+              onClick={() => handleNavigationClick(id)}
             >
               {label}
               {active === id && <span className="nav-active-mark" />}
             </a>
           ))}
-          <a className="nav-connect" href="#contact" onClick={closeMenu}>
-            Let&apos;s talk <ArrowUpRight size={14} />
-          </a>
         </div>
       </nav>
     </header>
@@ -145,6 +222,10 @@ function Navbar() {
 
 function Hero() {
   const reduceMotion = useReducedMotion()
+  const [codeSnippet, setCodeSnippet] = useState(
+    'const builder = "Arman"\nwhile (ideas) { create() }\nreturn impact',
+  )
+
   return (
     <section className="hero-section" id="home">
       <div className="hero-grid" aria-hidden="true" />
@@ -159,14 +240,14 @@ function Hero() {
             animate={{ opacity: 1 }}
             transition={{ delay: 0.15 }}
           >
-            FULL-STACK DEVELOPER
+            FULL-STACK WEB DEVELOPER
           </motion.p>
           <motion.h1
             initial={reduceMotion ? false : { opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
-            Arman Maloles
+            <span className="hero-first-name">Arman</span>{' '}Maloles
           </motion.h1>
           <motion.p
             className="hero-tagline"
@@ -210,14 +291,26 @@ function Hero() {
             <div className="core-crosshair crosshair-v" />
             <span className="core-label label-left">BUILD / DEPLOY</span>
             <span className="core-label label-right">DIGITAL SYSTEMS</span>
-            <span className="core-label label-bottom">MALVAR · PH</span>
+            <span className="core-label label-bottom">MALVAR · BATANGAS</span>
             <span className="orbit-node node-a" />
             <span className="orbit-node node-b" />
           </div>
           <div className="visual-code">
-            <span className="code-line"><b>01</b><i>const</i> builder = <em>&quot;Arman&quot;</em></span>
-            <span className="code-line"><b>02</b><i>while</i> (ideas) {'{'} <em>create()</em> {'}'}</span>
-            <span className="code-line"><b>03</b><i>return</i> <em>impact</em><span className="cursor" /></span>
+            <div className="code-gutter" aria-hidden="true">
+              {codeSnippet.split('\n').map((_, index) => (
+                <span key={index}>{String(index + 1).padStart(2, '0')}</span>
+              ))}
+            </div>
+            <textarea
+              className="code-editor"
+              aria-label="Editable code sample. Changes reset when the page is refreshed."
+              value={codeSnippet}
+              onChange={(event) => setCodeSnippet(event.target.value)}
+              rows={Math.max(3, codeSnippet.split('\n').length)}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+            />
           </div>
           <span className="visual-coordinate">14°02&apos;N&nbsp; 121°09&apos;E</span>
           <Sparkles className="visual-spark" size={14} />
@@ -258,7 +351,7 @@ function About() {
               <div><span>BASED IN</span><strong><MapPin size={14} /> Malvar, Batangas, Philippines</strong></div>
               <div><span>DEGREE</span><strong>BS Information Technology</strong></div>
               <div><span>MAJOR</span><strong>Business Analytics</strong></div>
-              <div><span>ACADEMIC YEARS</span><strong>2023 - 2027</strong></div>
+              <div><span>ACADEMIC YEARS</span><strong>2023 - 2027 | Expected graduation</strong></div>
               <div><span>FOCUS</span><strong>Full-Stack Web Development</strong></div>
             </div>
           </Reveal>
@@ -298,6 +391,7 @@ function Skills() {
 
 function Projects() {
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [expandedTech, setExpandedTech] = useState<string[]>([])
 
   return (
     <section className="section projects-section" id="projects">
@@ -313,6 +407,10 @@ function Projects() {
           </svg>
           {projects.map((project, index) => {
             const isExpanded = expanded === project.name
+            const isTechExpanded = expandedTech.includes(project.name)
+            const visibleTechnologies = isTechExpanded
+              ? project.technologies
+              : project.technologies.slice(0, 5)
             return (
               <Fragment key={project.code}>
                 <a className="timeline-stop" href={`#project-${project.code}`}>
@@ -337,16 +435,34 @@ function Projects() {
                     <p className="project-category">{project.category}</p>
                     <p className="project-description">{project.description}</p>
                     <div className="project-tech">
-                      {project.technologies.slice(0, 5).map((technology) => (
+                      {visibleTechnologies.map((technology) => (
                         <span key={technology}>{technology}</span>
                       ))}
                       {project.technologies.length > 5 && (
-                        <span>+{project.technologies.length - 5}</span>
+                        <button
+                          type="button"
+                          className="project-tech-toggle"
+                          aria-expanded={isTechExpanded}
+                          aria-label={
+                            isTechExpanded
+                              ? `Show fewer technologies for ${project.name}`
+                              : `Show ${project.technologies.length - 5} more technologies for ${project.name}`
+                          }
+                          onClick={() =>
+                            setExpandedTech((current) =>
+                              isTechExpanded
+                                ? current.filter((name) => name !== project.name)
+                                : [...current, project.name],
+                            )
+                          }
+                        >
+                          {isTechExpanded ? 'Show less' : `+${project.technologies.length - 5}`}
+                        </button>
                       )}
                     </div>
                     {isExpanded && (
                       <div className="project-details">
-                        <h4>KEY FEATURES</h4>
+                        <h4>FEATURES</h4>
                         <ul>{project.features.map((feature) => <li key={feature}><Check size={13} />{feature}</li>)}</ul>
                       </div>
                     )}
@@ -381,34 +497,19 @@ function Credentials() {
   return (
     <section className="section credentials-section" id="credentials">
       <div className="page-width">
-        <Reveal><SectionHeading eyebrow="MILESTONES & LEARNING" title="Recognition & credentials" number="04" /></Reveal>
+        <Reveal><SectionHeading eyebrow="CREDENTIALS" title="Certifications" number="04" /></Reveal>
         <div className="credentials-grid">
           <Reveal className="credential-card">
             <div className="credential-emblem"><Award size={28} /><span>IT</span></div>
             <div className="credential-info">
               <span className="credential-kicker"><BadgeCheck size={13} /> FOUNDATIONAL CERTIFICATION</span>
-              <h3>IT Specialist<br />— Data Analytics</h3>
+              <h3>IT Specialist - Data Analytics</h3>
               <p>Certiport <span>/</span> Pearson VUE</p>
               <a className="text-link" href="https://www.credly.com/users/arman-maloles/badges/credly" target="_blank" rel="noreferrer">
                 View credential <ArrowUpRight size={15} />
               </a>
             </div>
             <span className="credential-watermark">CERTIFIED</span>
-          </Reveal>
-          <Reveal className="education-card" delay={0.1}>
-            <div className="education-card-head">
-              <span className="skill-icon"><GraduationCap size={19} /></span>
-              <span className="education-status"><i /> IN PROGRESS</span>
-            </div>
-            <p className="eyebrow">ACADEMIC BACKGROUND</p>
-            <h3>Batangas State University <span>— Malvar</span></h3>
-            <p className="education-degree">Bachelor of Science in Information Technology</p>
-            <div className="education-meta">
-              <span><b>MAJOR</b> Business Analytics</span>
-              <span><b>PERIOD</b> 2023 — 2027</span>
-              <span><b>STATUS</b> Expected Graduation</span>
-            </div>
-            <div className="education-timeline"><i /><span /><span /><span /><span /><i /></div>
           </Reveal>
         </div>
       </div>
@@ -426,9 +527,22 @@ function Contact() {
     const email = String(formData.get('email') ?? '').trim()
     const subject = String(formData.get('subject') ?? '').trim()
     const message = String(formData.get('message') ?? '').trim()
+
+    if (email.toLowerCase() === personalInfo.email.toLowerCase()) {
+      setFeedback(`Please use an email address other than ${personalInfo.email}.`)
+      return
+    }
+
     const body = `From: ${name} (${email})\n\n${message}`
-    setFeedback('Your email app should open with your message. It has not been sent by this website.')
-    window.location.href = `mailto:${personalInfo.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    const params = new URLSearchParams({
+      view: 'cm',
+      fs: '1',
+      to: personalInfo.email,
+      su: subject,
+      body,
+    })
+    setFeedback('Opening Gmail with your message. It has not been sent by this website.')
+    window.open(`https://mail.google.com/mail/?${params.toString()}`, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -447,16 +561,15 @@ function Contact() {
             </div>
           </Reveal>
           <Reveal className="contact-form-wrap" delay={0.1}>
-            <div className="form-topline"><span>NEW MESSAGE</span><span><i /> SECURE CHANNEL</span></div>
+            <div className="form-topline"><span>NEW MESSAGE</span></div>
             <form onSubmit={handleSubmit}>
               <div className="form-row">
-                <label>Your name<input name="name" type="text" autoComplete="name" placeholder="Jane Smith" required /></label>
-                <label>Email address<input name="email" type="email" autoComplete="email" placeholder="jane@example.com" required /></label>
+                <label>Name<input name="name" type="text" autoComplete="name" placeholder="Jane Smith" required /></label>
+                <label>From<input name="email" type="email" autoComplete="email" placeholder="jane@example.com" required /></label>
               </div>
               <label>Subject<input name="subject" type="text" placeholder="Let's work together" required /></label>
               <label>Your message<textarea name="message" rows={4} placeholder="Tell me a little about what you have in mind..." required /></label>
               <div className="form-footer">
-                <span>Opens your email app — no message is sent through this site.</span>
                 <button className="button button-primary" type="submit">Prepare email <Send size={14} /></button>
               </div>
               {feedback && <p className="form-feedback" role="status">{feedback}</p>}
@@ -481,7 +594,48 @@ function Footer() {
   )
 }
 
+function RateLimitScreen({ secondsRemaining }: { secondsRemaining: number }) {
+  return (
+    <main className="rate-limit-screen" role="alert">
+      <img src="/rate.gif" alt="" />
+      <p>
+        Too many requests. Returning in {secondsRemaining} second
+        {secondsRemaining === 1 ? '' : 's'}.
+      </p>
+    </main>
+  )
+}
+
 function App() {
+  const [rateLimitUntil, setRateLimitUntil] = useState(registerPageVisit)
+  const [secondsRemaining, setSecondsRemaining] = useState(() =>
+    rateLimitUntil === null
+      ? 0
+      : Math.max(0, Math.ceil((rateLimitUntil - Date.now()) / 1000)),
+  )
+
+  useEffect(() => {
+    if (rateLimitUntil === null) return
+
+    const updateCountdown = () => {
+      const remainingMs = rateLimitUntil - Date.now()
+      if (remainingMs <= 0) {
+        setRateLimitUntil(null)
+        return
+      }
+
+      setSecondsRemaining(Math.ceil(remainingMs / 1000))
+    }
+
+    updateCountdown()
+    const intervalId = window.setInterval(updateCountdown, 1000)
+    return () => window.clearInterval(intervalId)
+  }, [rateLimitUntil])
+
+  if (rateLimitUntil !== null) {
+    return <RateLimitScreen secondsRemaining={secondsRemaining} />
+  }
+
   return (
     <>
       <Navbar />
