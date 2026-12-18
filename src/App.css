@@ -2460,8 +2460,16 @@
     --portal-hole-radius: min(21.53vmin, 131px);
   }
 
-  .portal-particle:nth-child(n + 17) {
-    display: none;
+  .portal-flame-stream {
+    will-change: transform, opacity;
+  }
+
+  .portal-flame-stream path {
+    animation: none;
+  }
+
+  .portal-particle {
+    will-change: transform, opacity;
   }
 }
 
