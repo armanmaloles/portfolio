@@ -2455,6 +2455,14 @@
     width: min(76vmin, 460px);
   }
 
+  .magic-portal-entering {
+    transform: scale(4.2);
+  }
+
+  .portal-phase-entering .portal-shroud {
+    transform: scale(4.2);
+  }
+
   .portal-phase-opening .portal-shroud,
   .portal-phase-entering .portal-shroud {
     --portal-hole-radius: min(21.53vmin, 131px);
